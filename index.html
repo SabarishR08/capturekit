@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CaptureKit · Recorder</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6f1;color:#1a302e;font:15px/1.5 "Segoe UI",sans-serif}
+main{max-width:1340px;margin:auto;padding:0 4vw 38px}header,.line,.controls,.brand{display:flex;align-items:center;gap:12px}header,.line{justify-content:space-between}
+header{padding:24px 0;border-bottom:1px solid #d7dcd4}.brand{font-size:21px;font-weight:700;letter-spacing:-.9px}
+.logo{display:grid;place-items:center;width:32px;height:30px;background:#184840;border-radius:9px}.logo:after{content:"";width:13px;height:13px;border:3px solid #baf4c4;border-radius:50%}
+small,#hint{font-size:13px;color:#536764}h1{font-size:clamp(26px,3vw,39px);letter-spacing:-1.5px;font-weight:600;margin:26px 0 21px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:24px}section{min-width:0}
+#stage{position:relative;background:#112826;border-radius:18px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center;box-shadow:0 8px 22px #102b2512}
+canvas,video{display:block;max-width:100%;max-height:100%}canvas{width:100%;touch-action:none}#play{position:absolute;width:100%;height:100%;background:#101917}
+#empty{position:absolute;text-align:center;pointer-events:none;color:#eef8ef;width:80%}
+#empty strong{display:block;font-size:20px;letter-spacing:-.4px;margin:22px 0 3px}#empty span{color:#abc3ba;font-size:14px}
+.monitor{border:3px solid #8fbeb0;border-radius:8px;width:70px;height:46px;margin:auto;position:relative}
+.monitor:before,.monitor:after{content:"";position:absolute;background:#8fbeb0;left:50%;transform:translateX(-50%);height:3px;width:32px;bottom:-12px;border-radius:3px}.monitor:before{width:3px;height:10px}
+aside{background:white;border:1px solid #dee2dc;border-radius:18px;padding:20px;align-self:start}
+button,select,a{font:inherit;color:inherit;background:white;border:1px solid #cdd6ce;padding:10px 14px;border-radius:10px;cursor:pointer;text-decoration:none}
+button:hover,a:hover{filter:brightness(.96)}button:disabled,select:disabled{cursor:default;opacity:.5}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #e6a337}
+#source,select{width:100%}#source,#download{background:#1c594b;color:white;border:none;font-weight:600}
+h2{font-size:17px;font-weight:600;margin:0 0 14px}hr{border:0;border-top:1px solid #e4e7e1;margin:18px 0}
+label.line{padding:8px 0;font-weight:500}input[type=checkbox]{appearance:none;cursor:pointer;position:relative;border-radius:16px;background:#d9dfdb;width:38px;height:22px;margin:0}
+input[type=checkbox]:checked{background:#20735a}input[type=checkbox]:after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;background:white;border-radius:50%;box-shadow:0 1px 4px #0002}
+input[type=checkbox]:checked:after{left:19px}input:disabled{opacity:.5}input[type=range]{accent-color:#24725e;width:100%}select{font-size:14px;margin:6px 0 8px;padding:9px}
+.controls{margin-top:16px;flex-wrap:wrap}.controls button{font-weight:600}.primary{background:#ef603f;border-color:#ef603f;color:#1c211e}
+#timer{font:600 18px monospace;margin-right:auto;font-variant-numeric:tabular-nums}#status{display:flex;align-items:center;gap:8px;font-size:14px}
+#status:before{content:'';height:9px;width:9px;border-radius:50%;background:#8ba39c}#status.live:before{background:#f0543a}
+#hint{margin:16px 0}#error{padding:12px 16px;color:#832e18;background:#ffe6da;border-radius:8px;margin-bottom:16px}
+[hidden]{display:none!important}@media(max-width:820px){.grid{grid-template-columns:1fr}aside{order:2}header{padding:16px 0}h1{margin:16px 0}#empty strong{font-size:16px}#empty span{font-size:12px}.controls{gap:7px}.controls button{padding:9px}}
+</style></head>
+<body><main><header><div class="brand"><i class="logo"></i>CaptureKit</div><small>Local recorder</small></header>
+<div class="line"><h1>Screen recorder</h1><span id="status" role="status">Ready</span></div>
+<div id="error" role="alert" hidden></div>
+<div class="grid"><section>
+<div id="stage"><canvas width="1280" height="720" aria-label="Recording preview"></canvas>
+<div id="empty"><div class="monitor"></div><strong>Choose what to record</strong><span>Share a tab, window or screen to preview it here.</span></div>
+<video id="play" controls playsinline hidden></video></div>
+<div class="controls"><span id="timer">00:00</span><button id="clear" hidden>Release devices</button><button id="record" class="primary" disabled>● Record</button><button id="pause" hidden>Pause</button><button id="stop" class="primary" hidden>Stop</button><button id="again" hidden>New recording</button><a id="download" hidden>Save video</a></div>
+<p id="hint">Preview first. Recording starts when you press Record.</p>
+</section>
+<aside><h2>Capture settings</h2><button id="source">Choose screen</button>
+<label class="line">Shared audio<input id="audio" type="checkbox"></label><small id="shared">Select audio in the sharing dialog if available.</small>
+<hr><label class="line">Camera bubble<input id="camera" type="checkbox"></label>
+<div id="camOptions" hidden><select id="device" aria-label="Camera device"></select><label class="line">Bubble size<input id="size" aria-label="Bubble size" style="width:46%" type="range" min="14" max="44" value="27"></label><label class="line">Mirror camera<input type="checkbox" id="mirror" checked></label><small>Drag the bubble in the preview to move it.</small></div>
+<label class="line">Microphone<input id="mic" type="checkbox"></label>
+<hr><label for="quality">Video quality</label><select id="quality"><option value="1080">1080p · Balanced</option><option value="720">720p · Compact</option><option value="1440">1440p · Fine detail</option></select>
+<small id="spec">Up to 30 fps · Original aspect ratio</small></aside></div></main>
+<script>
+const $=id=>document.getElementById(id)
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d',{alpha:false})
+function makeVideo(){
+ const video=Object.assign(document.createElement('video'),{muted:true,playsInline:true,autoplay:true})
+ video.style.cssText='position:fixed;top:0;left:0;width:2px;height:2px;opacity:.01;pointer-events:none'
+ video.setAttribute('aria-hidden','true')
+ document.body.append(video)
+ return video
+}
+const desk=makeVideo(),face=makeVideo()
+let screenStream,camStream,micStream,mix,output,recorder,parts=[],url,worker
+let state='ready',busy=false,elapsed=0,started=0,clock,drag=null,saved=true
+let x=.85,y=.8
+function error(msg=''){$('error').textContent=msg;$('error').hidden=!msg}
+function release(stream){stream?.getTracks().forEach(t=>t.stop())}
+function bubble(){
+ const w=canvas.width,h=canvas.height,r=Math.min(w,h)*Number($('size').value)/200
+ const edge=r+Math.min(w,h)*.025
+ return {cx:Math.max(edge,Math.min(w-edge,x*w)),cy:Math.max(edge,Math.min(h-edge,y*h)),r}
+}
+function draw(){
+ const w=canvas.width,h=canvas.height
+ ctx.fillStyle='#112826';ctx.fillRect(0,0,w,h)
+ if(screenStream&&desk.readyState>=2)ctx.drawImage(desk,0,0,w,h)
+ if(camStream&&face.readyState>=2){
+  const {cx,cy,r}=bubble(),side=Math.min(face.videoWidth,face.videoHeight)
+  ctx.save();ctx.translate(cx,cy);ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2)
+  ctx.lineWidth=Math.max(4,r*.05);ctx.strokeStyle='white';ctx.stroke();ctx.clip()
+  if($('mirror').checked)ctx.scale(-1,1)
+  ctx.drawImage(face,(face.videoWidth-side)/2,(face.videoHeight-side)/2,side,side,-r,-r,2*r,2*r)
+  ctx.restore()
+ }
+}
+function point(e){
+ const rect=canvas.getBoundingClientRect()
+ return [(e.clientX-rect.left)*canvas.width/rect.width,(e.clientY-rect.top)*canvas.height/rect.height]
+}
+canvas.onpointerdown=e=>{
+ const [px,py]=point(e),{cx,cy,r}=bubble()
+ if(camStream&&Math.hypot(px-cx,py-cy)<=r){drag=[px-cx,py-cy];canvas.setPointerCapture(e.pointerId)}
+}
+canvas.onpointermove=e=>{
+ const [px,py]=point(e),{cx,cy,r}=bubble()
+ canvas.style.cursor=camStream&&Math.hypot(px-cx,py-cy)<=r?'grab':'default'
+ if(drag){x=(px-drag[0])/canvas.width;y=(py-drag[1])/canvas.height;const b=bubble();x=b.cx/canvas.width;y=b.cy/canvas.height}
+}
+canvas.onlostpointercapture=()=>drag=null
+function dimensions(){
+ const w=desk.videoWidth||1280,h=desk.videoHeight||720
+ const scale=Math.min(1,Number($('quality').value)/Math.min(w,h),Number($('quality').value)*16/9/Math.max(w,h))
+ canvas.width=Math.max(2,2*Math.round(w*scale/2));canvas.height=Math.max(2,2*Math.round(h*scale/2))
+ $('spec').textContent=canvas.width+' × '+canvas.height+' · Up to 30 fps'
+ draw()
+}
+$('quality').onchange=dimensions
+function ui(){
+ const live=state==='recording'||state==='paused',done=state==='done',lock=busy||live||done||state==='finishing'
+ $('status').textContent=({ready:screenStream||camStream||micStream?'Preview':'Ready',recording:'Recording',paused:'Paused',finishing:'Finishing…',done:'Review'})[state]
+ $('status').classList.toggle('live',state==='recording')
+ for(const id of ['source','camera','device','mic','quality'])$(id).disabled=lock
+ $('audio').disabled=lock||!!screenStream
+ $('camera').checked=!!camStream;$('mic').checked=!!micStream
+ $('source').textContent=screenStream?'Change screen':'Choose screen'
+ $('camOptions').hidden=!camStream
+ $('empty').hidden=!!screenStream||done
+ $('clear').hidden=state!=='ready'||!(screenStream||micStream||camStream)
+ $('clear').disabled=busy
+ $('record').hidden=state!=='ready';$('record').disabled=busy||!screenStream
+ $('stop').hidden=$('pause').hidden=!live
+ $('pause').textContent=state==='paused'?'Resume':'Pause'
+ $('again').hidden=$('download').hidden=$('play').hidden=!done
+ $('shared').textContent=screenStream?(screenStream.getAudioTracks().length?'Shared audio connected':'No shared audio track'):'Select audio in the sharing dialog if available.'
+ if(state==='ready')$('hint').textContent=screenStream?'Choose a different window from this recorder to avoid a mirror effect. Stop sharing to finish.':'Preview first. Recording starts when you press Record.'
+ if(!worker&&(screenStream||camStream)){
+  const u=URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),1000/30)'],{type:'text/javascript'}))
+  worker=new Worker(u);URL.revokeObjectURL(u);worker.onmessage=draw
+ }else if(worker&&!screenStream&&!camStream){worker.terminate();worker=null;draw()}
+}
+async function configure(type,on=true,id=''){
+ if(busy||state!=='ready')return
+ busy=true;error();ui()
+ let incoming
+ try{
+  if(!navigator.mediaDevices)throw Error('Open the local link in desktop Chrome or Edge.')
+  if(type==='screen'){
+   if(!navigator.mediaDevices.getDisplayMedia)throw Error('Open this URL in desktop Chrome or Edge to use screen sharing.')
+   incoming=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:30,max:30}},audio:$('audio').checked,selfBrowserSurface:'exclude'})
+   desk.srcObject=incoming;await desk.play()
+   release(screenStream);screenStream=incoming;dimensions()
+   incoming.getVideoTracks()[0].onended=()=>{if(screenStream===incoming){if(state==='ready')clearDevices();else stop()}}
+  }else if(type==='camera'){
+   if(on){
+    incoming=await navigator.mediaDevices.getUserMedia({video:{...(id?{deviceId:{exact:id}}:{facingMode:{ideal:'user'}}),width:{ideal:640},height:{ideal:480},frameRate:{ideal:24,max:30}}})
+    face.srcObject=incoming;await face.play()
+    const devices=await navigator.mediaDevices.enumerateDevices()
+    $('device').replaceChildren(...devices.filter(d=>d.kind==='videoinput').map((d,i)=>new Option(d.label||'Camera '+(i+1),d.deviceId)))
+    $('device').value=incoming.getVideoTracks()[0].getSettings().deviceId
+    incoming.getVideoTracks()[0].onended=()=>{if(incoming===camStream){camStream=null;ui();error('Camera disconnected. Screen capture can continue.')}}
+   }
+   release(camStream);camStream=incoming
+   if(!camStream)face.srcObject=null
+  }else{
+   if(on){
+    incoming=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})
+    incoming.getAudioTracks()[0].onended=()=>{if(incoming===micStream){micStream=null;ui();error('Microphone disconnected.')}}
+   }
+   release(micStream);micStream=incoming
+  }
+ }catch(e){
+  release(incoming);desk.srcObject=screenStream||null;face.srcObject=camStream||null
+  error(e.name==='NotAllowedError'?'Access cancelled or blocked. Check permissions in Chrome or Edge and try again.':e.message)
+ }finally{busy=false;ui()}
+}
+$('source').onclick=()=>configure('screen')
+$('camera').onchange=e=>configure('camera',e.target.checked)
+$('device').onchange=e=>configure('camera',true,e.target.value)
+$('mic').onchange=e=>configure('mic',e.target.checked)
+function clearDevices(){
+ release(screenStream);release(camStream);release(micStream);release(output)
+ screenStream=camStream=micStream=output=null
+ desk.srcObject=face.srcObject=null
+ mix?.close();mix=null
+ ui()
+}
+$('clear').onclick=clearDevices
+function tick(){
+ const seconds=Math.floor((elapsed+(state==='recording'?performance.now()-started:0))/1000)
+ $('timer').textContent=[Math.floor(seconds/60),seconds%60].map(n=>String(n).padStart(2,'0')).join(':')
+}
+async function record(){
+ if(!screenStream||busy||state!=='ready')return
+ error();busy=true;ui()
+ try{
+  draw();output=canvas.captureStream(30)
+  const audio=[...screenStream.getAudioTracks(),...(micStream?.getAudioTracks()||[])]
+  if(audio.length){
+   mix=new AudioContext();await mix.resume()
+   const dest=mix.createMediaStreamDestination()
+   for(const track of audio)mix.createMediaStreamSource(new MediaStream([track])).connect(dest)
+   output.addTrack(dest.stream.getAudioTracks()[0])
+  }
+  const mp4='video/mp4;codecs=avc1.42E032'+(audio.length?',mp4a.40.2':'')
+  const mime=[mp4,'video/webm;codecs=vp9'+(audio.length?',opus':''),'video/webm;codecs=vp8'+(audio.length?',opus':''),'video/webm'].find(t=>MediaRecorder.isTypeSupported(t))
+  if(!mime)throw Error('No compatible encoder. Try desktop Chrome or Edge.')
+  const rate={720:1300000,1080:2600000,1440:4500000}[$('quality').value]
+  recorder=new MediaRecorder(output,{mimeType:mime,videoBitsPerSecond:rate,audioBitsPerSecond:96000})
+  parts=[];elapsed=0
+  recorder.ondataavailable=e=>{if(e.data.size)parts.push(e.data)}
+  recorder.onerror=e=>{error('Encoding stopped. '+e.error.message);stop()}
+  recorder.onstop=()=>{
+   clearInterval(clock)
+   const type=parts[0]?.type||recorder.mimeType
+   const blob=new Blob(parts,{type});parts=[];recorder=null
+   state=blob.size?'done':'ready';clearDevices()
+   if(!blob.size){error('No frames recorded. Please try again.');return}
+   url=URL.createObjectURL(blob);saved=false
+   $('play').src=url;$('download').href=url
+   const ext=type.includes('mp4')?'mp4':'webm'
+   $('download').download='CaptureKit-'+new Date().toISOString().replace(/[:.]/g,'-')+'.'+ext
+   $('hint').textContent=(blob.size/1e6).toFixed(2)+' MB · '+ext.toUpperCase()+' · Save the video before closing this tab.'
+  }
+  recorder.start(1000);state='recording';started=performance.now();clock=setInterval(tick,250)
+  $('hint').textContent='Recording locally · '+mime.split(';')[0]+' · Stop and save before closing this tab.'
+ }catch(e){error(e.message);state='ready';clearDevices()}
+ finally{busy=false;ui()}
+}
+function stop(){
+ if(!['recording','paused'].includes(state))return
+ tick();state='finishing';clearInterval(clock);ui()
+ if(recorder.state!=='inactive')recorder.stop()
+}
+$('pause').onclick=()=>{
+ if(state==='recording'){recorder.pause();elapsed+=performance.now()-started;state='paused'}
+ else if(state==='paused'){recorder.resume();started=performance.now();state='recording'}
+ ui()
+}
+$('stop').onclick=stop;$('record').onclick=record
+$('download').onclick=()=>saved=true
+$('again').onclick=()=>{
+ if(!saved&&!confirm('Discard this unsaved recording?'))return
+ $('play').removeAttribute('src');$('play').load();$('download').removeAttribute('href')
+ URL.revokeObjectURL(url);url=null;saved=true;state='ready';elapsed=0;tick();error();ui()
+}
+window.onbeforeunload=e=>{if(!saved||['recording','paused','finishing'].includes(state)){e.preventDefault();e.returnValue=true}}
+window.onpagehide=()=>clearDevices()
+ui()
+</script></body></html>

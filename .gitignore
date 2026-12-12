@@ -1,0 +1,9 @@
+.uv-cache/
+.uv-tools/
+__pycache__/
+*.pyc
+*.mp4
+*.webm
+check.png
+.DS_Store
+Thumbs.db
