@@ -1,93 +1,59 @@
 # CaptureKit
 
-A lightweight, local-first screen recorder with a draggable front-camera bubble. Built for fast, private recordings with zero cloud uploads, no accounts, and no duration limits.
+I built CaptureKit to record a quick walkthrough, narrate it and save the video straight to my laptop. A small Python launcher opens the recorder in your browser. The screen, camera and audio stay on your machine.
 
-## Features
+[Download the latest release](https://github.com/SabarishR08/capturekit/releases/latest) | [Recording guide](docs/recording.md) | [Development and testing](CONTRIBUTING.md) | [MIT license](LICENSE)
 
-- **Screen, Window & Tab Capture** — Record your full screen, a specific application window, or a browser tab.
-- **Draggable Camera Bubble** — Overlay a circular webcam feed with adjustable size and mirror mode, positioned anywhere on the canvas.
-- **Audio Mixing** — Capture microphone and system audio together.
-- **Quality Presets** — Choose between 720p, 1080p, and 1440p output.
-- **Pause, Resume & Preview** — Pause mid-recording, resume seamlessly, and preview before saving locally.
-- **100% Local & Private** — Runs on a lightweight local Python HTTP server; recordings stay in your browser memory until you save them directly to disk.
+![CaptureKit recording a simulated desktop with the camera bubble at the bottom right and microphone enabled](docs/recorder.png)
 
-## Architecture
+## Record your first clip
 
-```mermaid
-flowchart TD
-    U[User] --> UI[Browser Recorder UI]
-    UI --> SC[Screen Capture API]
-    UI --> WC[Webcam & Mic Stream]
-    SC --> C[HTML5 Canvas Compositor]
-    WC --> C
-    C --> MR[MediaRecorder Engine]
-    MR --> B[Local Video Blob]
-    B --> P[In-Browser Preview & Download]
-    L[launch.py Local Server] --> UI
-```
+Use Python 3.10+ and desktop Chrome or Edge. The launcher uses only the Python standard library.
 
-## Quick Start
+**Windows** | Extract the release ZIP and double-click **Start CaptureKit.cmd**. Keep the terminal open during recording.
 
-### Prerequisites
-- **Python 3.10+**
-- **Google Chrome** or **Microsoft Edge**
+**From a terminal** | Run these commands with Python on your PATH.
 
-### Clone
-```bash
+```sh
 git clone https://github.com/SabarishR08/capturekit.git
 cd capturekit
-```
-
-### Run
-
-**Option 1 — Double-click launcher (Windows):**
-Double-click `Start CaptureKit.cmd` to start the local server and open CaptureKit in your default browser.
-
-**Option 2 — Python CLI:**
-```bash
 python launch.py
 ```
 
-## Global `capturekit` Command Alias (Windows)
+1. Click **Choose screen** and pick a tab, window or display. For shared sound, enable **Shared audio** before opening the picker and select audio there if available.
+2. Turn on **Camera bubble** or **Microphone** as needed. Drag the circle in the preview to keep it clear of your work. You can move it during recording.
+3. Choose 720p, 1080p or 1440p, then press **Record**. Pause and resume as needed.
+4. Press **Stop**, check the preview and click **Save video**. Confirm the download before closing the tab. Press Ctrl+C in the terminal to stop the launcher.
 
-Register `capturekit` as a global command so you can launch it from **any** Command Prompt or PowerShell window:
+**For short recordings.** CaptureKit buffers the recording in the browser until you save it. Available memory limits long sessions. Reloading the page can lose unsaved work. The browser chooses MP4 or WebM based on supported codecs. Shared audio varies by operating system and selected source.
 
-1. Double-click **`Install CaptureKit Command.cmd`** (or run it from terminal).
-   - This creates `%USERPROFILE%\bin\capturekit.cmd` pointing to your cloned `launch.py`.
-2. Make sure `%USERPROFILE%\bin` is in your Windows `PATH`:
-   - Open **Start** → search **"Edit environment variables for your account"**
-   - Select **`Path`** → **Edit** → **New** → add `%USERPROFILE%\bin` → **OK**
-3. Open a new CMD or PowerShell window anywhere and run:
-   ```cmd
-   capturekit
-   ```
-   Press `Ctrl+C` in the terminal when you're done to stop the local server.
+## How capture works
 
-### Easy Access Tips
-- **Desktop Shortcut:** Right-click `Start CaptureKit.cmd` → **Send to** → **Desktop (create shortcut)**.
-- **Win+R Run Dialog:** Once `%USERPROFILE%\bin` is on your `PATH`, press `Win+R`, type `capturekit`, and hit **Enter**.
-
-## Project Structure
-
-```text
-capturekit/
-├── index.html                      # Self-contained recorder UI & canvas compositor
-├── launch.py                       # Local HTTP server & browser launcher
-├── Start CaptureKit.cmd            # Windows double-click launcher
-├── Install CaptureKit Command.cmd  # Registers global `capturekit` CLI command
-├── test_recorder.py                # Automated Playwright verification test
-├── LICENSE                         # MIT License
-└── README.md
+```mermaid
+flowchart LR
+    L[Python loopback server] -->|Serves UI| UI[Recorder tab]
+    UI -->|Browser picker| S[Screen or tab]
+    UI -->|Permission| C[Camera]
+    UI -->|Permission| M[Microphone]
+    S -->|Video| V[Canvas compositor]
+    C -->|Circular crop| V
+    S -->|Shared audio| A[Web Audio mixer]
+    M --> A
+    V -->|Video track| R[MediaRecorder]
+    A -->|Optional audio track| R
+    R --> B[Buffered chunks]
+    B --> P[Preview]
+    P --> D[Local download]
 ```
 
-## Testing
+The browser draws the camera into the same canvas as the screen. Its position and size become part of the exported video. The Python server listens on a random port on 127.0.0.1 and serves a single page. CaptureKit has no upload service or account requirement.
 
-Start the local server (`python launch.py`), then run the automated Playwright verification suite against its URL:
+## Optional Windows shortcut
 
-```bash
-python test_recorder.py http://127.0.0.1:<port>/
-```
+Run **Install CaptureKit Command.cmd** once. It creates `%USERPROFILE%\bin\capturekit.cmd` and leaves any conflicting command intact. If prompted, add `%USERPROFILE%\bin` to your user PATH and reopen the terminal. Run `capturekit` from any directory. Keep the checkout in its original location because the shortcut points to it.
 
-## License
+For a browser you choose yourself, run `python launch.py --no-browser` and open the printed URL.
 
-[MIT](LICENSE)
+## Verification
+
+The [integration test](test_recorder.py) records simulated sources in Chromium, downloads the video and inspects the decoded frames. It checks that the camera moves from one corner to the other and that the file contains audio. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and manual device checks.

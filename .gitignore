@@ -7,3 +7,8 @@ __pycache__/
 check.png
 .DS_Store
 Thumbs.db
+.ruff_cache/
+.venv/
+*.log
+.env
+*.y4m
